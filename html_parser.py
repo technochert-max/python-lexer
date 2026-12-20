@@ -96,9 +96,11 @@ def _parse_doctype(value: str) -> Node:
     return Node(kind="doctype", name=name.lower(), attributes=attributes)
 
 
-def _close_open_element(stack, names) -> None:
-    """Закрыть открытый элемент из набора, если он есть на стеке."""
+def _close_open_element(stack, names, boundaries=()) -> None:
+    """Закрыть элемент, не выходя за пределы текущего контейнера."""
     for index in range(len(stack) - 1, 0, -1):
+        if stack[index].name in boundaries:
+            return
         if (stack[index].name or "").lower() in names:
             del stack[index:]
             return
@@ -145,7 +147,7 @@ def parse_html(html_text: str) -> Node:
                 continue
 
             if normalized_name == "li":
-                _close_open_element(stack, {"li"})
+                _close_open_element(stack, {"li"}, {"ol", "ul"})
             elif normalized_name in {"dt", "dd"}:
                 _close_open_element(stack, {"dt", "dd"})
             elif normalized_name == "option":
@@ -153,11 +155,12 @@ def parse_html(html_text: str) -> Node:
             elif normalized_name == "optgroup":
                 _close_open_element(stack, {"option", "optgroup"})
             elif normalized_name in {"td", "th"}:
-                _close_open_element(stack, {"td", "th"})
+                _close_open_element(stack, {"td", "th"}, {"tr", "table"})
             elif normalized_name == "tr":
-                _close_open_element(stack, {"td", "th", "tr"})
+                _close_open_element(stack, {"tr"}, {"table"})
             elif normalized_name in {"thead", "tbody", "tfoot"}:
-                _close_open_element(stack, {"td", "th", "tr", "thead", "tbody", "tfoot"})
+                _close_open_element(stack, {"tr"}, {"table"})
+                _close_open_element(stack, {"thead", "tbody", "tfoot"}, {"table"})
             if normalized_name in _P_CLOSERS:
                 _close_open_element(stack, {"p"})
 

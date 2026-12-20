@@ -1,5 +1,6 @@
 """Самописный посимвольный лексер для HTML-документов и фрагментов."""
 
+import re
 from html import unescape
 
 
@@ -60,21 +61,6 @@ def _read_text() -> tuple[str, str]:
     """Считать текст до следующего распознаваемого маркера тега."""
     global _raw_text_tag
     start = _pos
-    if _raw_text_tag:
-        marker = "</" + _raw_text_tag
-        lower_source = _html_source.lower()
-        end = lower_source.find(marker, _pos)
-        if end < 0:
-            end = len(_html_source)
-        value = _html_source[start:end]
-        tag = _raw_text_tag
-        if tag in {"textarea", "title"}:
-            value = unescape(value)
-        _advance(end - _pos)
-        if end < len(_html_source):
-            _raw_text_tag = None
-        return "TEXT", value
-
     while _pos < len(_html_source) and not _is_tag_start(_pos):
         _advance()
     value = unescape(_html_source[start:_pos])
@@ -100,6 +86,20 @@ def get_next_token():
             return "STRING_VAL", unescape(_html_source[start:_pos])
 
         if not _in_tag:
+            # Снять режим даже у пустого скрипта перед чтением закрывающего тега.
+            if _raw_text_tag:
+                tag = _raw_text_tag
+                _raw_text_tag = None
+                closing = re.compile(r"</" + tag + r"(?=[\s/>])", re.I)
+                match = closing.search(_html_source, _pos)
+                end = match.start() if match else len(_html_source)
+                if end > _pos:
+                    value = _html_source[_pos:end]
+                    _advance(end - _pos)
+                    if tag in {"title", "textarea"}:
+                        value = unescape(value)
+                    return "TEXT", value
+
             if _html_source.startswith("<!--", _pos):
                 start = _pos + 4
                 end = _html_source.find("-->", start)
