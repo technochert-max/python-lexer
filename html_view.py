@@ -9,8 +9,7 @@ from urllib.request import Request, urlopen
 
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage
 
-from css_layout import Container, number
-from geometry_css import FloatBox, bounds, integer, marker, offset, shift
+from css_layout import Container, FloatBox, bounds, integer, marker, number, offset, shift
 from css_styles import attributes, compute_style, load_rules, pixels
 from svg_view import render_svg
 
@@ -176,6 +175,10 @@ class Layout:
         self.contexts = []
         self.height_stack = []
         self.items = []
+        # Размеры чисто зависят от узла, доступной ширины и ресурсов этого Layout.
+        # Новый Layout при reflow автоматически сбрасывает кеш.
+        self._minimum_cache = {}
+        self._preferred_cache = {}
 
     def box_children(self, node):
         """Обернуть непосредственный текст и изображения в анонимные блоки."""
@@ -197,7 +200,21 @@ class Layout:
             else:
                 yield child
 
+    def _measure_cached(self, cache, measure, node, width):
+        # Листья измеряются быстро; кешируем только составные элементы.
+        if not node.children:
+            return measure(node, width)
+        # Element изменяемый и не хешируемый. Ссылка защищает от повторного
+        # использования id временного узла в пределах одного расчёта.
+        key = (id(node), width)
+        if key not in cache:
+            cache[key] = (node, measure(node, width))
+        return cache[key][1]
+
     def minimum(self, node, width):
+        return self._measure_cached(self._minimum_cache, self._measure_minimum, node, width)
+
+    def _measure_minimum(self, node, width):
         """Измерить неразрывные фрагменты до сжатия строки Flexbox."""
         style = node.style
         em = style["font-size"]
@@ -224,6 +241,9 @@ class Layout:
                                     for k in ("padding-left", "padding-right", "margin-left", "margin-right")))
 
     def preferred(self, node, width):
+        return self._measure_cached(self._preferred_cache, self._measure_preferred, node, width)
+
+    def _measure_preferred(self, node, width):
         """Оценить ширину элемента до распределения места в строке."""
         style = node.style
         em = style["font-size"]

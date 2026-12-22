@@ -13,21 +13,70 @@ Flickable {
     ScrollBar.vertical: ScrollBar {}
     ScrollBar.horizontal: ScrollBar {}
 
-    // Сохраняем координаты всей страницы, создаём узлы только для ближайших полос.
-    property int band: Math.max(0, Math.floor(contentY / 800))
+    // Индексируем примитивы по вертикальным полосам при смене геометрии.
+    // Длинные, fixed и sticky элементы храним отдельно, чтобы избежать
+    // многократного добавления одного крупного фона в сотни полос.
+    property int bandSize: 800
+    property int band: Math.max(0, Math.floor(contentY / bandSize))
+    property var bandIndex: ({})
+    property var spanning: []
+    property var pinned: []
     property var visibleItems: []
-    function refresh() {
-        let start = Math.max(0, (band - 1) * 800)
-        let end = (band + 2) * 800 + height
-        let result = []
+    function rebuildIndex() {
+        let index = {}
+        let longItems = []
+        let fixedItems = []
         for (let i = 0; i < items.length; ++i) {
+            let item = items[i]
+            if (item.fixed || item.stick !== undefined) {
+                fixedItems.push(i)
+                continue
+            }
+            if (item.y + item.h < 0)
+                continue
+            let first = Math.max(0, Math.floor(item.y / bandSize))
+            let last = Math.max(first, Math.floor((item.y + item.h) / bandSize))
+            if (last - first > 32) {
+                longItems.push(i)
+                continue
+            }
+            for (let b = first; b <= last; ++b) {
+                if (index[b] === undefined)
+                    index[b] = []
+                index[b].push(i)
+            }
+        }
+        bandIndex = index
+        spanning = longItems
+        pinned = fixedItems
+        refresh()
+    }
+    function refresh() {
+        let start = Math.max(0, (band - 1) * bandSize)
+        let end = (band + 2) * bandSize + height
+        let first = Math.floor(start / bandSize)
+        let last = Math.floor(end / bandSize)
+        let candidates = new Set(pinned)
+        for (let i of spanning)
+            candidates.add(i)
+        for (let b = first; b <= last; ++b) {
+            let bucket = bandIndex[b]
+            if (bucket !== undefined) {
+                for (let i of bucket)
+                    candidates.add(i)
+            }
+        }
+        // Сохраняем порядок отрисовки при равном z-index.
+        let ordered = Array.from(candidates).sort((a, b) => a - b)
+        let result = []
+        for (let i of ordered) {
             let item = items[i]
             if (item.fixed || item.stick !== undefined || (item.y < end && item.y + item.h >= start))
                 result.push(item)
         }
         visibleItems = result
     }
-    onItemsChanged: refresh()
+    onItemsChanged: rebuildIndex()
     onBandChanged: refresh()
     onHeightChanged: refresh()
 
