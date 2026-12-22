@@ -2,6 +2,7 @@
 
 import re
 from html import unescape
+from typing import Tuple
 
 
 current_char = None
@@ -57,7 +58,7 @@ def _is_tag_start(position: int) -> bool:
     return next_pos < len(_html_source) and _html_source[next_pos].isalpha()
 
 
-def _read_text() -> tuple[str, str]:
+def _read_text() -> Tuple[str, str]:
     """Считать текст до следующего распознаваемого маркера тега."""
     global _raw_text_tag
     start = _pos

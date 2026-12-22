@@ -62,6 +62,16 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(preferred, layout.preferred(page, width))
         self.assertGreater(layout.block(page, 0, 0, width), 0)
 
+    def test_grid_auto_fit_minmax(self):
+        doc = parse_html(
+            '<html><body><div style="display:grid;'
+            'grid-template-columns:repeat(auto-fit,minmax(100px,1fr))">'
+            '<div>A</div><div>B</div><div>C</div></div></body></html>'
+        )
+        page, _ = prepare_page(doc, ROOT / "example.html")
+        layout = Layout({}, (900, 650))
+        self.assertGreater(layout.block(page, 0, 0, 888), 0)
+
     def test_open_examples_and_resize(self):
         window = TextBrowserWindow()
         try:

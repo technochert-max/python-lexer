@@ -235,7 +235,8 @@ class Container:
         def repeat(match):
             count, body = match.groups()
             if count in ("auto-fill", "auto-fit"):
-                minimum = self.length(body.removeprefix("minmax(").split(",")[0].strip(), 1)
+                inner = body[len("minmax("):] if body.startswith("minmax(") else body
+                minimum = self.length(inner.split(",")[0].strip(), 1)
                 n = int((self.width + self.dx) / max(1, minimum + self.dx))
                 if count == "auto-fit":
                     n = min(n, len(self.children))
